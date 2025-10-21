@@ -1,0 +1,1402 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NOVERA進度核算 - V9.7</title>
+
+    <!-- ===== 以下是新增的程式碼，讓網頁能像APP一樣被安裝到主畫面 ===== -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="NOVERA進度">
+    <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%23581c87'/%3E%3Ctext x='50' y='50' font-size='60' fill='%23ffffff' text-anchor='middle' dy='.1em' font-family='Arial, sans-serif' font-weight='bold'%3EN%3C/text%3E%3C/svg%3E">
+    <!-- =================================================================== -->
+
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Chart.js 函式庫 -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+    <!-- 引入 Chart.js 日期適配器 -->
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+    <!-- 引入 Chart.js 數據標籤外掛 -->
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
+    <!-- 引入 xlsx-populate 函式庫，用於匯出包含圖表的 Excel 報告 -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx-populate@1.21.0/browser/xlsx-populate.min.js"></script>
+    <style>
+        /* 核心科技感樣式 (V9.7 - NOVERA皇家穩定版) */
+        html { scroll-behavior: smooth; }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #000008;
+            background-image:
+                linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+                radial-gradient(circle at 50% 10%, #0d0d1a 0%, #000008 70%);
+            background-size: 25px 25px, 25px 25px, auto;
+            color: #d1d5db;
+            padding: 10px;
+        }
+        .container { max-width: 1600px; margin: 0 auto; }
+        .glow-card {
+            background-color: #080312; 
+            border: 2px solid #ff00ff50;
+            box-shadow: 0 0 15px rgba(255, 0, 255, 0.4), 0 0 8px rgba(0, 255, 255, 0.2);
+            transition: all 0.3s;
+        }
+        .glow-card:hover { box-shadow: 0 0 30px rgba(255, 0, 255, 0.7), 0 0 15px rgba(0, 255, 255, 0.5); }
+        .input-field {
+            background-color: #000008;
+            border: 1px solid #ff00ff;
+            color: #e2e8f0;
+            box-shadow: 0 0 5px rgba(255, 0, 255, 0.5);
+            transition: all 0.3s;
+        }
+        .input-field:focus {
+            border-color: #00ffff;
+            box-shadow: 0 0 10px rgba(0, 255, 255, 0.8);
+        }
+        .input-field:disabled { background-color: #1e293b; color: #94a3b8; border-color: #475569; }
+        .neon-btn-primary {
+            background-color: #3b0764; 
+            color: white;
+            box-shadow: 0 0 10px #ff00ff;
+            transition: all 0.2s;
+        }
+        .neon-btn-primary:hover {
+            background-color: #ff00ff;
+            box-shadow: 0 0 20px #ff00ff, 0 0 30px #f0abfc;
+            transform: translateY(-2px);
+        }
+        .neon-btn-accent {
+            background-color: #042f2e; 
+            color: white;
+            box-shadow: 0 0 10px #00ffff;
+            transition: all 0.2s;
+        }
+        .neon-btn-accent:hover {
+            background-color: #00ffff;
+            color: #000;
+            box-shadow: 0 0 20px #00ffff, 0 0 30px #6ee7b7;
+            transform: translateY(-2px);
+        }
+        .data-matrix-header {
+            cursor: pointer;
+            border-top: 1px solid #00ffff60;
+            background-color: #0c031c;
+            transition: all 0.3s;
+            border-left: 5px solid transparent;
+        }
+        .data-matrix-header:hover { background-color: #1a083a; }
+        .project-status-bar { height: 5px; box-shadow: 0 0 8px currentColor; }
+        .modal-base { transition: opacity 0.3s ease-in-out; }
+        .modal-base.hidden { opacity: 0; pointer-events: none; }
+        .modal-content {
+            background-color: #080312; 
+            border: 2px solid #00ffff;
+            box-shadow: 0 0 30px rgba(0, 255, 255, 0.8), 0 0 10px rgba(255, 0, 255, 0.5);
+            transition: transform 0.3s ease-in-out, opacity 0.3s ease-in-out;
+            transform: scale(0.95);
+            opacity: 0;
+            overflow-y: auto;
+        }
+        .modal-base:not(.hidden) .modal-content { transform: scale(1); opacity: 1; }
+        .participant-info {
+            font-size: 1.1rem;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 1rem;
+        }
+        .participant-info div {
+            padding: 8px;
+            background-color: #00000850;
+            border-left: 3px solid #ff00ff;
+            border-radius: 4px;
+        }
+        .participant-info .label { font-weight: 700; color: #00ffff; margin-right: 8px; }
+        /* V9.7 修正: 圖表容器背景改為白色以利列印 */
+        .chart-box {
+            background-color: #ffffff;
+            border: 1px solid #e2e8f0;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+            padding: 1rem;
+            position: relative; 
+        }
+        .chart-download-btn { 
+            position: absolute;
+            top: 0.75rem;
+            right: 0.75rem;
+            z-index: 10;
+            background-color: rgba(0, 0, 0, 0.05);
+            border: 1px solid rgba(0, 0, 0, 0.1);
+            color: #333;
+            padding: 0.25rem;
+            border-radius: 0.375rem;
+            transition: all 0.2s;
+        }
+        .chart-download-btn:hover {
+            background-color: rgba(0, 0, 0, 0.8);
+            color: #fff;
+        }
+        .tab-button {
+            transition: all 0.3s;
+            border-bottom: 3px solid transparent;
+        }
+        .tab-button.active {
+            color: #00ffff;
+            border-bottom-color: #00ffff;
+            background-color: #00ffff20;
+        }
+        .header-glow {
+            animation: header-glow-animation 3s ease-in-out infinite;
+        }
+        @keyframes header-glow-animation {
+            0%, 100% { text-shadow: 0 0 4px #00ffff, 0 0 8px #ff00ff80; }
+            50% { text-shadow: 0 0 4px #ff00ff, 0 0 8px #00ffff80; }
+        }
+        .task-table tbody tr:nth-child(odd) {
+            background-color: rgba(255, 255, 255, 0.02);
+        }
+    </style>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'primary-color': '#00ffff', 'accent-color': '#ff00ff',
+                        'warning-color': '#f59e0b', 'danger-color': '#ef4444',
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body>
+    <div class="container glow-card p-4 md:p-8 rounded-xl shadow-2xl mt-4">
+        <h2 class="text-4xl font-extrabold text-center mb-2 text-primary-color border-b-4 border-accent-color/50 pb-3 uppercase tracking-widest bg-clip-text text-transparent header-glow" style="background-image: linear-gradient(to right, #00ffff, #ff00ff, #f0abfc); -webkit-background-clip: text;">
+            // NOVERA進度核算 [V 9.7]
+        </h2>
+        <p class="text-center text-xs text-gray-500 mb-6 pb-2 border-b border-primary-color/10">
+            © 2025 NOVERA(諾維拉土木技師事務所) - 皇家穩定版
+        </p>
+
+        <!-- 核心資料儲存與操作邏輯 -->
+        <script>
+            let projects = []; 
+            let isCreationFormVisible = false;
+            const MS_PER_DAY = 1000 * 60 * 60 * 24;
+
+            const formatDate = (date) => {
+                if (!date) return '';
+                if (typeof date === 'string' || typeof date === 'number') date = new Date(date);
+                if (isNaN(date.getTime())) return '';
+                const year = date.getFullYear();
+                const month = (date.getMonth() + 1).toString().padStart(2, '0');
+                const day = date.getDate().toString().padStart(2, '0');
+                return `${year}-${month}-${day}`;
+            };
+            
+            const formatCurrency = (number) => number ? number.toLocaleString('zh-TW') : '0';
+            const generateId = () => Date.now().toString(36) + Math.random().toString(36).substr(2); 
+
+            function updateProjectDates(source, prefix = 'new') {
+                const startDateInput = document.getElementById(`${prefix}StartDate`);
+                const durationInput = document.getElementById(`${prefix}ContractDuration`);
+                const completionDateInput = document.getElementById(`${prefix}PlannedCompletionDate`);
+
+                if (!startDateInput.value) return;
+                const startDate = new Date(startDateInput.value);
+
+                if (source === 'duration' && durationInput.value) {
+                    const duration = parseInt(durationInput.value);
+                    if (duration > 0) {
+                        const completionDate = new Date(startDate.getTime());
+                        completionDate.setDate(completionDate.getDate() + duration - 1);
+                        completionDateInput.value = formatDate(completionDate);
+                    }
+                } else if (source === 'completionDate' && completionDateInput.value) {
+                    const completionDate = new Date(completionDateInput.value);
+                    if (completionDate >= startDate) {
+                        const diffTime = completionDate.getTime() - startDate.getTime();
+                        const duration = Math.ceil(diffTime / MS_PER_DAY) + 1;
+                        durationInput.value = duration;
+                    }
+                }
+            }
+            
+            function getDurationDays(startStr, endStr) {
+                if (!startStr || !endStr) return 0;
+                const start = new Date(startStr);
+                const end = new Date(endStr);
+                if (isNaN(start.getTime()) || isNaN(end.getTime()) || end < start) return 0;
+                return Math.floor((end - start) / MS_PER_DAY) + 1;
+            }
+            
+            function toggleCreationForm() {
+                isCreationFormVisible = !isCreationFormVisible;
+                document.getElementById('project-creation-form').classList.toggle('hidden', !isCreationFormVisible);
+                document.getElementById('management-center').classList.toggle('hidden', isCreationFormVisible);
+            }
+
+            function createProject() {
+                const newProject = {
+                    id: generateId(),
+                    name: document.getElementById('newProjectName').value.trim(),
+                    contractSum: parseFloat(document.getElementById('newContractSum').value),
+                    client: document.getElementById('newClient').value.trim(),
+                    designer: document.getElementById('newDesigner').value.trim(),
+                    supervisor: document.getElementById('newSupervisor').value.trim(),
+                    constructionUnit: document.getElementById('newConstructionUnit').value.trim(),
+                    startDate: document.getElementById('newStartDate').value,
+                    contractDuration: parseInt(document.getElementById('newContractDuration').value),
+                    plannedCompletionDate: document.getElementById('newPlannedCompletionDate').value,
+                    isCollapsed: false,
+                    tasks: []
+                };
+
+                if (!newProject.name || !newProject.client || !newProject.startDate || !newProject.plannedCompletionDate || isNaN(newProject.contractSum)) {
+                    showMessage('錯誤：請填寫所有必填欄位 (案名、甲方、開工日期、預定完工日、契約總額)。', 'danger');
+                    return;
+                }
+                
+                projects.push(newProject);
+                ['newProjectName', 'newContractSum', 'newClient', 'newDesigner', 'newSupervisor', 'newConstructionUnit', 'newStartDate', 'newContractDuration', 'newPlannedCompletionDate'].forEach(id => document.getElementById(id).value = '');
+                
+                renderProjects();
+                showMessage(`✅ 工程案件「${newProject.name}」已建立。`, 'success');
+                toggleCreationForm();
+            }
+
+            function deleteProject(projectId) {
+                 const project = projects.find(p => p.id === projectId);
+                 if (!project) return;
+                 showConfirmModal(`您確定要永久刪除工程案件「${project.name}」嗎？所有相關資料將無法復原。`, () => {
+                     projects = projects.filter(p => p.id !== projectId);
+                     renderProjects();
+                     showMessage('工程案件已刪除。', 'warning');
+                 });
+            }
+
+            function showEditModal(projectId) {
+                const project = projects.find(p => p.id === projectId);
+                if (!project) return;
+
+                document.getElementById('editProjectId').value = project.id;
+                document.getElementById('editProjectName').value = project.name;
+                document.getElementById('editContractSum').value = project.contractSum;
+                document.getElementById('editClient').value = project.client;
+                document.getElementById('editDesigner').value = project.designer;
+                document.getElementById('editSupervisor').value = project.supervisor;
+                document.getElementById('editConstructionUnit').value = project.constructionUnit;
+                document.getElementById('editStartDate').value = project.startDate;
+                document.getElementById('editContractDuration').value = project.contractDuration;
+                document.getElementById('editPlannedCompletionDate').value = project.plannedCompletionDate;
+                
+                document.getElementById('edit-project-modal').classList.remove('hidden');
+            }
+
+            function hideEditModal() {
+                document.getElementById('edit-project-modal').classList.add('hidden');
+            }
+
+            function updateProject() {
+                const projectId = document.getElementById('editProjectId').value;
+                const projectIndex = projects.findIndex(p => p.id === projectId);
+                if (projectIndex === -1) return;
+                
+                projects[projectIndex] = {
+                    ...projects[projectIndex],
+                    name: document.getElementById('editProjectName').value.trim(),
+                    contractSum: parseFloat(document.getElementById('editContractSum').value),
+                    client: document.getElementById('editClient').value.trim(),
+                    designer: document.getElementById('editDesigner').value.trim(),
+                    supervisor: document.getElementById('editSupervisor').value.trim(),
+                    constructionUnit: document.getElementById('editConstructionUnit').value.trim(),
+                    startDate: document.getElementById('editStartDate').value,
+                    contractDuration: parseInt(document.getElementById('editContractDuration').value),
+                    plannedCompletionDate: document.getElementById('editPlannedCompletionDate').value
+                };
+
+                renderProjects();
+                hideEditModal();
+                showMessage(`✅ 工程案件「${projects[projectIndex].name}」資訊已更新。`, 'success');
+            }
+            
+            function toggleCollapse(projectId) {
+                const project = projects.find(p => p.id === projectId);
+                if (project) {
+                    project.isCollapsed = !project.isCollapsed;
+                    renderProjects();
+                }
+            }
+            
+            function getTaskProgressAsOf(task, asOfDateStr) {
+                if (!task || !task.progressHistory || task.progressHistory.length === 0 || !asOfDateStr) {
+                    return 0;
+                }
+                const sortedHistory = [...task.progressHistory].sort((a, b) => new Date(a.date) - new Date(b.date));
+                const asOfDate = new Date(asOfDateStr);
+                let prevUpdate = null;
+                let nextUpdate = null;
+                for (const update of sortedHistory) {
+                    const updateDate = new Date(update.date);
+                    if (updateDate <= asOfDate) {
+                        prevUpdate = update;
+                    } else {
+                        nextUpdate = update;
+                        break;
+                    }
+                }
+                if (!prevUpdate) return 0;
+                if (!nextUpdate || new Date(prevUpdate.date).getTime() === asOfDate.getTime()) return prevUpdate.progress;
+                
+                const prevDate = new Date(prevUpdate.date);
+                const nextDate = new Date(nextUpdate.date);
+                const totalDuration = (nextDate - prevDate) / MS_PER_DAY;
+                const elapsedDuration = (asOfDate - prevDate) / MS_PER_DAY;
+                if (totalDuration <= 0) return prevUpdate.progress;
+                const progressDiff = nextUpdate.progress - prevUpdate.progress;
+                const interpolatedProgress = prevUpdate.progress + (progressDiff * (elapsedDuration / totalDuration));
+                return Math.max(0, Math.min(100, interpolatedProgress));
+            }
+            
+            function getTaskPlannedProgress(task, asOfDateStr) {
+                 if (!task || !task.plannedStartDate || !task.plannedEndDate || !asOfDateStr) return 0;
+                const today = new Date(asOfDateStr);
+                const start = new Date(task.plannedStartDate);
+                const end = new Date(task.plannedEndDate);
+                if (isNaN(start.getTime()) || isNaN(end.getTime())) return 0;
+                if (today < start) return 0;
+                if (today >= end) return 100;
+                const totalDuration = getDurationDays(task.plannedStartDate, task.plannedEndDate);
+                const elapsedDuration = getDurationDays(task.plannedStartDate, asOfDateStr);
+                return totalDuration > 0 ? Math.min(100, (elapsedDuration / totalDuration) * 100) : 0;
+            }
+
+            function getOverallPlannedProgressByTasks(project, asOfDateStr) {
+                const { tasks } = project;
+                if (!tasks || tasks.length === 0) return 0;
+                let totalWeightedPlannedProgress = 0;
+                const totalCost = tasks.reduce((sum, task) => sum + (task.taskCost || 0), 0);
+                if (totalCost <= 0) return 0;
+                tasks.forEach(task => {
+                    const weight = (task.taskCost || 0) / totalCost;
+                    const taskPlannedProgress = getTaskPlannedProgress(task, asOfDateStr);
+                    totalWeightedPlannedProgress += (taskPlannedProgress / 100) * weight;
+                });
+                return totalWeightedPlannedProgress * 100;
+            }
+
+            function getStatus(actualProgress, plannedProgress) {
+                const diff = actualProgress - plannedProgress;
+                if (actualProgress >= 99.9) return { text: "已完工", color: "text-primary-color bg-cyan-900/50", diff };
+                if (diff >= 5) return { text: `大幅超前`, color: "text-green-400 bg-green-900/50", diff };
+                if (diff >= -5) return { text: "進度正常", color: "text-yellow-400 bg-yellow-900/50", diff };
+                return { text: `進度落後`, color: "text-danger-color bg-red-900/50", diff };
+            }
+
+            function calculateProjectSummary(project, asOfDate) {
+                const { tasks } = project;
+                if (tasks.length === 0) {
+                    return { totalTaskCost: 0, overallProgress: 0, plannedProgress: 0, lastTaskEndDate: project.startDate };
+                }
+                let totalWeightedProgress = 0;
+                const totalCost = tasks.reduce((sum, task) => sum + (task.taskCost || 0), 0);
+                tasks.forEach(task => {
+                    const weight = totalCost > 0 ? ((task.taskCost || 0) / totalCost) * 100 : 0;
+                    task.weight = weight;
+                    const currentProgress = getTaskProgressAsOf(task, asOfDate);
+                    totalWeightedProgress += (currentProgress / 100) * (weight / 100);
+                });
+                let nextStartDate = project.startDate;
+                if (tasks.length > 0) {
+                    const sortedTasks = [...tasks].sort((a,b) => new Date(a.plannedEndDate) - new Date(b.plannedEndDate));
+                    const lastTask = sortedTasks[sortedTasks.length - 1];
+                    if (lastTask && lastTask.plannedEndDate) {
+                        const tempDate = new Date(lastTask.plannedEndDate);
+                        tempDate.setDate(tempDate.getDate() + 1);
+                        nextStartDate = formatDate(tempDate);
+                    }
+                }
+                return {
+                    totalTaskCost: totalCost,
+                    overallProgress: totalWeightedProgress * 100,
+                    plannedProgress: getOverallPlannedProgressByTasks(project, asOfDate),
+                    lastTaskEndDate: nextStartDate
+                };
+            }
+
+            function exportJSON() {
+                const dataStr = JSON.stringify(projects, null, 2);
+                const blob = new Blob([dataStr], { type: "application/json" });
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = `NOVERA_Projects_Backup_${formatDate(new Date())}.json`;
+                a.click();
+                URL.revokeObjectURL(a.href);
+                showMessage('✅ 所有專案數據已成功匯出為 JSON 檔案。', 'success');
+            }
+            
+            function importJSON() {
+                const fileInput = document.getElementById('jsonFileInput');
+                if (!fileInput.files || fileInput.files.length === 0) {
+                     showMessage('錯誤：未選擇任何檔案。', 'danger');
+                     return;
+                }
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    try {
+                        const importedData = JSON.parse(e.target.result);
+                        if (Array.isArray(importedData)) {
+                            projects = importedData;
+                            renderProjects();
+                            showMessage(`✅ 成功匯入 ${projects.length} 個工程案件！`, 'success');
+                            if(isCreationFormVisible) toggleCreationForm();
+                        } else { throw new Error('Invalid format'); }
+                    } catch (error) { showMessage('錯誤：JSON 檔案格式無效。', 'danger'); }
+                };
+                reader.readAsText(fileInput.files[0]);
+            }
+            
+            function addTask(projectId) {
+                const project = projects.find(p => p.id === projectId);
+                if (!project) return;
+                
+                const taskName = document.getElementById(`taskName-${projectId}`).value.trim();
+                const taskCost = parseFloat(document.getElementById(`taskCost-${projectId}`).value); 
+                const plannedStartDate = document.getElementById(`taskStartDate-${projectId}`).value;
+                const duration = parseInt(document.getElementById(`taskDuration-${projectId}`).value);
+                
+                if (!taskName || isNaN(taskCost) || !plannedStartDate || isNaN(duration) || duration <= 0) {
+                    showMessage('錯誤：請確保分項工程所有欄位皆已正確填寫 (名稱、金額、開始日期、工期)。', 'danger');
+                    return;
+                }
+                
+                const startDate = new Date(plannedStartDate);
+                const endDate = new Date(startDate.getTime());
+                endDate.setDate(endDate.getDate() + duration - 1);
+                const plannedEndDate = formatDate(endDate);
+
+                project.tasks.push({ 
+                    id: generateId(), taskName, taskCost, plannedStartDate, plannedEndDate, duration,
+                    weight: 0, progressHistory: [] 
+                });
+                renderProjects();
+            }
+            
+            function saveAllTaskProgress(projectId) {
+                const project = projects.find(p => p.id === projectId);
+                const asOfDate = document.getElementById(`progressDate-${projectId}`).value;
+                if (!project || !asOfDate) {
+                    showMessage('錯誤：請選擇一個有效的進度回報日期。', 'danger');
+                    return;
+                }
+
+                let updatedCount = 0;
+                project.tasks.forEach((task) => {
+                    if (!task.progressHistory) task.progressHistory = [];
+                    const progressInput = document.getElementById(`task-progress-${task.id}`);
+                    if (progressInput && progressInput.value !== '') {
+                        const progress = Math.max(0, Math.min(100, parseFloat(progressInput.value)));
+                        const existingUpdateIndex = task.progressHistory.findIndex(h => h.date === asOfDate);
+                        if (existingUpdateIndex > -1) {
+                            task.progressHistory[existingUpdateIndex].progress = progress;
+                        } else {
+                            task.progressHistory.push({ date: asOfDate, progress: progress });
+                        }
+                        updatedCount++;
+                    }
+                });
+                project.ui_selectedProgressDate = asOfDate;
+                renderProjects();
+                showMessage(`✅ 已於 ${asOfDate} 儲存/更新 ${updatedCount} 個進度。歷史紀錄已保留。`, 'success');
+            }
+
+            function loadProgressForDate(projectId) {
+                const project = projects.find(p => p.id === projectId);
+                const asOfDate = document.getElementById(`progressDate-${projectId}`).value;
+                if (!project || !asOfDate) return;
+                
+                project.ui_selectedProgressDate = asOfDate;
+                
+                project.tasks.forEach(task => {
+                    const progressInput = document.getElementById(`task-progress-${task.id}`);
+                    const totalProgressCell = document.getElementById(`task-total-progress-${task.id}`);
+                    const plannedProgressCell = document.getElementById(`task-planned-progress-${task.id}`);
+
+                    if (progressInput && totalProgressCell && plannedProgressCell) {
+                        const historyEntry = task.progressHistory?.find(h => h.date === asOfDate);
+                        progressInput.value = historyEntry ? historyEntry.progress : '';
+                        progressInput.placeholder = historyEntry ? '編輯現有進度' : '輸入新進度 %';
+                        
+                        totalProgressCell.textContent = `${getTaskProgressAsOf(task, asOfDate).toFixed(2)}%`;
+                        plannedProgressCell.textContent = `${getTaskPlannedProgress(task, asOfDate).toFixed(2)}%`;
+                    }
+                });
+            }
+
+            function clearProgressInputs(projectId) {
+                const project = projects.find(p => p.id === projectId);
+                if (!project) return;
+                project.tasks.forEach(task => {
+                    const progressInput = document.getElementById(`task-progress-${task.id}`);
+                    if (progressInput) {
+                        progressInput.value = '';
+                    }
+                });
+            }
+
+            function deleteTask(projectId, taskId) {
+                const project = projects.find(p => p.id === projectId);
+                if (!project) return;
+                const task = project.tasks.find(t => t.id === taskId);
+                if (!task) return;
+
+                showConfirmModal(`您確定要永久刪除分項工程「${task.taskName}」嗎？此操作無法復原。`, () => {
+                    project.tasks = project.tasks.filter(t => t.id !== taskId);
+                    renderProjects();
+                    showMessage('分項工程已刪除。', 'warning');
+                });
+            }
+            
+            function showEditTaskModal(projectId, taskId) {
+                const project = projects.find(p => p.id === projectId);
+                if (!project) return;
+                const task = project.tasks.find(t => t.id === taskId);
+                if (!task) return;
+                
+                document.getElementById('editTaskProjectId').value = projectId;
+                document.getElementById('editTaskId').value = taskId;
+                document.getElementById('editTaskName').value = task.taskName;
+                document.getElementById('editTaskCost').value = task.taskCost;
+                document.getElementById('editTaskStartDate').value = task.plannedStartDate;
+                document.getElementById('editTaskEndDate').value = task.plannedEndDate;
+                
+                document.getElementById('edit-task-modal').classList.remove('hidden');
+            }
+
+            function hideEditTaskModal() {
+                document.getElementById('edit-task-modal').classList.add('hidden');
+            }
+
+            function updateTask() {
+                const projectId = document.getElementById('editTaskProjectId').value;
+                const taskId = document.getElementById('editTaskId').value;
+                const project = projects.find(p => p.id === projectId);
+                if (!project) return;
+                const task = project.tasks.find(t => t.id === taskId);
+                if (!task) return;
+
+                task.taskName = document.getElementById('editTaskName').value;
+                task.taskCost = parseFloat(document.getElementById('editTaskCost').value);
+                task.plannedStartDate = document.getElementById('editTaskStartDate').value;
+                task.plannedEndDate = document.getElementById('editTaskEndDate').value;
+                task.duration = getDurationDays(task.plannedStartDate, task.plannedEndDate);
+
+                renderProjects();
+                hideEditTaskModal();
+                showMessage('分項工程資訊已更新。', 'success');
+            }
+
+            function renderProjects() {
+                const today = formatDate(new Date());
+                const projectListContainer = document.getElementById('project-list-container');
+                projectListContainer.innerHTML = '';
+                
+                if (projects.length === 0) {
+                     projectListContainer.innerHTML = `<div class="text-center py-12 text-gray-500 border-2 border-dashed border-primary-color/30 rounded-lg glow-card"><p class="text-xl mb-2 text-primary-color">💡 系統無工程案件資料</p><p>請於上方操作區建立新工程，或使用「JSON 數據匯入」還原備份。</p></div>`;
+                    return;
+                }
+
+                projects.forEach(project => {
+                    const summary = calculateProjectSummary(project, today);
+                    const status = getStatus(summary.overallProgress, summary.plannedProgress);
+                    const isCollapsed = project.isCollapsed;
+                    const progressColor = status.color.includes('green') ? 'border-green-400' : status.color.includes('yellow') ? 'border-yellow-400' : status.color.includes('red') ? 'border-danger-color' : 'border-primary-color';
+                    const progressDisplayDate = project.ui_selectedProgressDate || today;
+
+                    const projectHtml = `
+                        <div class="mb-6 glow-card rounded-xl overflow-hidden ${progressColor} border-l-8">
+                            <div class="data-matrix-header flex flex-col items-start p-4 md:p-6" data-action="toggle-collapse" data-project-id="${project.id}">
+                                <div class="w-full flex justify-between items-center mb-4">
+                                    <h4 class="text-2xl font-bold text-accent-color flex items-center">
+                                        <svg class="w-6 h-6 mr-3 text-primary-color transition-transform ${isCollapsed ? 'rotate-0' : 'rotate-90'}" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clip-rule="evenodd" /></svg>
+                                        ${project.name}
+                                    </h4>
+                                    <div class="flex items-center space-x-2">
+                                        <button data-action="edit-project" data-project-id="${project.id}" class="text-yellow-400 hover:text-yellow-200 font-semibold px-3 py-1 rounded-lg bg-yellow-900/50 border border-yellow-400/50 transition">修改</button>
+                                        <button data-action="delete-project" data-project-id="${project.id}" class="text-danger-color hover:text-red-300 font-semibold px-3 py-1 rounded-lg bg-red-900/50 border border-danger-color/50 transition">刪除</button>
+                                    </div>
+                                </div>
+                                <div class="w-full participant-info text-gray-300 mb-4">
+                                    <div><span class="label">甲方:</span> ${project.client || 'N/A'}</div>
+                                    <div><span class="label">施工單位:</span> ${project.constructionUnit || 'N/A'}</div>
+                                    <div><span class="label">開工日:</span> ${project.startDate}</div>
+                                    <div><span class="label">預定完工日:</span> ${project.plannedCompletionDate}</div>
+                                </div>
+                                <div class="w-full grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
+                                    <div class="p-3 bg-slate-900 rounded-lg border border-primary-color/30"><p class="text-xs text-primary-color">契約總額</p><p class="text-xl font-bold">NT$ ${formatCurrency(project.contractSum)}</p></div>
+                                    <div class="p-3 bg-slate-900 rounded-lg border border-accent-color/30"><p class="text-xs text-accent-color">實際進度 (截至 ${today})</p><p class="text-2xl font-extrabold ${status.color}">${summary.overallProgress.toFixed(2)}%</p></div>
+                                    <div class="p-3 bg-slate-900 rounded-lg border border-primary-color/30"><p class="text-xs text-primary-color">預定進度 (截至 ${today})</p><p class="text-2xl font-extrabold text-primary-color">${summary.plannedProgress.toFixed(2)}%</p></div>
+                                    <div class="p-3 bg-slate-900 rounded-lg border ${progressColor}"><p class="text-xs ${status.color.replace('bg-', 'text-')}">進度差異分析</p><p class="text-2xl font-extrabold ${status.color.replace('bg-', 'text-')}">${status.diff >= 0 ? '+' : ''}${status.diff.toFixed(2)}%</p></div>
+                                </div>
+                            </div>
+                            <div class="w-full h-1 project-status-bar ${progressColor.replace('border-', 'bg-')}"></div>
+                            <div class="transition-all duration-500 ease-in-out overflow-hidden ${isCollapsed ? 'max-h-0' : 'max-h-[9999px]'}">
+                                <div class="bg-slate-900/50 p-4 md:p-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
+                                    ${renderTaskPlanningSection(project, summary.lastTaskEndDate)}
+                                    ${renderProgressUpdateSection(project, progressDisplayDate)}
+                                </div>
+                                <div class="bg-slate-900/50 p-4 flex justify-center border-t border-primary-color/20">
+                                     <button data-action="show-chart-modal" data-project-id="${project.id}" class="w-1/2 neon-btn-primary px-6 py-3 rounded-lg text-base font-bold flex items-center justify-center group"><svg class="w-6 h-6 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>開啟專業分析儀表板</button>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                    projectListContainer.insertAdjacentHTML('beforeend', projectHtml);
+                });
+            }
+
+            function renderTaskPlanningSection(project, nextStartDate) {
+                const taskRows = project.tasks.map((task) => `
+                    <tr class="group">
+                        <td class="p-2">${task.taskName}</td>
+                        <td class="p-2 text-right">${formatCurrency(task.taskCost)}</td>
+                        <td class="p-2 text-center">${task.plannedStartDate || '---'}</td>
+                        <td class="p-2 text-center">${task.plannedEndDate || '---'}</td>
+                        <td class="p-2 text-center">${task.duration || '---'}</td>
+                        <td class="p-2">
+                            <div class="flex justify-center items-center space-x-2">
+                                <button data-action="edit-task" data-project-id="${project.id}" data-task-id="${task.id}" title="修改分項工程" class="p-1 rounded-md bg-yellow-600/20 text-yellow-400 hover:bg-yellow-600/50 hover:text-yellow-200 transition">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 pointer-events-none" viewBox="0 0 20 20" fill="currentColor"><path d="M17.414 2.586a2 2 0 00-2.828 0L7 10.172V13h2.828l7.586-7.586a2 2 0 000-2.828z" /><path fill-rule="evenodd" d="M2 6a2 2 0 012-2h4a1 1 0 010 2H4v10h10v-4a1 1 0 112 0v4a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" clip-rule="evenodd" /></svg>
+                                </button>
+                                <button data-action="delete-task" data-project-id="${project.id}" data-task-id="${task.id}" title="刪除分項工程" class="p-1 rounded-md bg-red-600/20 text-red-500 hover:bg-red-600/50 hover:text-red-300 transition">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 pointer-events-none" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm4 0a1 1 0 012 0v6a1 1 0 11-2 0V8z" clip-rule="evenodd" /></svg>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>`).join('');
+
+                return `
+                    <div class="border border-accent-color/30 p-4 rounded-xl bg-slate-800/80">
+                        <h3 class="text-xl font-semibold mb-4 text-accent-color border-b border-accent-color/50 pb-2">I. 預定進度規劃 (Planning)</h3>
+                        <div class="overflow-x-auto glow-card rounded-lg border border-accent-color/30 mb-4">
+                            <table class="min-w-full text-white text-sm task-table">
+                                <thead class="bg-slate-700/50">
+                                    <tr><th class="p-2 text-left">分項工程</th><th class="p-2">金額</th><th class="p-2">預計開始</th><th class="p-2">預計完成</th><th class="p-2">工期</th><th class="p-2">操作</th></tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-800">${taskRows}</tbody>
+                            </table>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 p-3 bg-slate-900/50 rounded-lg">
+                            <input type="text" id="taskName-${project.id}" placeholder="新增分項工程名稱" class="input-field p-2 rounded">
+                            <input type="number" id="taskCost-${project.id}" placeholder="金額" class="input-field p-2 rounded">
+                            <input type="date" id="taskStartDate-${project.id}" value="${nextStartDate}" class="input-field p-2 rounded">
+                            <input type="number" id="taskDuration-${project.id}" placeholder="工期 (天)" class="input-field p-2 rounded">
+                            <div class="md:col-span-2">
+                               <button onclick="addTask('${project.id}')" class="w-full neon-btn-accent py-2 rounded-lg font-bold">新增分項工程</button>
+                            </div>
+                        </div>
+                    </div>`;
+            }
+
+            function renderProgressUpdateSection(project, asOfDate) {
+                let taskRows = project.tasks.map((task) => {
+                    const progressForDate = task.progressHistory?.find(h => h.date === asOfDate)?.progress ?? '';
+                    const placeholderText = progressForDate !== '' ? '編輯現有進度' : '輸入新進度 %';
+                    return `
+                    <tr class="group">
+                        <td class="p-2 text-sm">${task.taskName}</td>
+                        <td class="p-2 text-center text-yellow-400" id="task-planned-progress-${task.id}">${getTaskPlannedProgress(task, asOfDate).toFixed(2)}%</td>
+                        <td id="task-total-progress-${task.id}" class="p-2 text-center text-primary-color font-bold">${getTaskProgressAsOf(task, asOfDate).toFixed(2)}%</td>
+                        <td class="p-2"><input type="number" id="task-progress-${task.id}" value="${progressForDate}" min="0" max="100" class="w-full p-1 text-center bg-slate-900 border border-accent-color rounded" placeholder="${placeholderText}"></td>
+                    </tr>`;
+                }).join('');
+
+                return `
+                    <div class="border border-primary-color/30 p-4 rounded-xl bg-slate-800/80">
+                        <h3 class="text-xl font-semibold mb-4 text-primary-color border-b border-primary-color/50 pb-2">II. 實際進度回報 (Tracking)</h3>
+                        <div class="flex items-center flex-wrap gap-4 mb-4">
+                            <label for="progressDate-${project.id}" class="font-semibold text-accent-color">進度回報/修改日期:</label>
+                            <input type="date" id="progressDate-${project.id}" value="${asOfDate}" onchange="loadProgressForDate('${project.id}')" class="p-2 input-field rounded-lg">
+                            <button onclick="saveAllTaskProgress('${project.id}')" class="neon-btn-primary px-6 py-2 rounded-lg font-bold">儲存進度</button>
+                             <button onclick="clearProgressInputs('${project.id}')" class="text-gray-400 hover:text-white text-sm">清除輸入</button>
+                        </div>
+                        <div class="overflow-x-auto glow-card rounded-lg border border-primary-color/30">
+                            <table class="min-w-full text-white text-sm task-table">
+                                <thead class="bg-slate-700/50"><tr><th class="p-2 text-left">分項工程</th><th class="p-2">預定進度(%)</th><th class="p-2">目前總進度(%)</th><th class="p-2">本日回報/修改</th></tr></thead>
+                                <tbody class="divide-y divide-gray-800">${taskRows}</tbody>
+                            </table>
+                        </div>
+                    </div>`;
+            }
+            
+            function showChartModal(projectId) {
+                const project = projects.find(p => p.id === projectId);
+                if (!project) return;
+                document.getElementById('modal-project-title').textContent = project.name;
+                document.getElementById('chart-modal').classList.remove('hidden');
+                document.querySelectorAll('.tab-button, .export-btn, .chart-download-btn').forEach(btn => btn.dataset.projectId = projectId);
+                const activeTabButton = document.querySelector('.tab-button.active') || document.getElementById('tab-btn-comparison');
+                switchChartTab(activeTabButton);
+            }
+
+            function hideChartModal() {
+                ['plannedSCurveCanvas', 'plannedGanttCanvas', 'plannedCombinedCanvas', 'actualSCurveCanvas', 'comparisonSCurveCanvas'].forEach(id => {
+                    const canvas = document.getElementById(id);
+                    if (canvas) {
+                        const chart = Chart.getChart(canvas);
+                        if (chart) chart.destroy();
+                    }
+                });
+                document.getElementById('chart-modal').classList.add('hidden');
+            }
+            
+            function switchChartTab(button) {
+                const tabName = button.dataset.tab;
+                const projectId = button.dataset.projectId;
+                ['planned', 'actual', 'comparison'].forEach(t => {
+                    document.getElementById(`tab-content-${t}`).classList.add('hidden');
+                    document.getElementById(`tab-btn-${t}`).classList.remove('active');
+                });
+                document.getElementById(`tab-content-${tabName}`).classList.remove('hidden');
+                button.classList.add('active');
+                setTimeout(() => drawChartsForTab(tabName, projectId), 50);
+            }
+
+            function drawEmptyChartMessage(canvasId, message) {
+                const canvas = document.getElementById(canvasId);
+                if (!canvas) return;
+                const ctx = canvas.getContext('2d');
+                const chart = Chart.getChart(canvas);
+                if (chart) chart.destroy();
+                
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                ctx.save();
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillStyle = '#6b7280';
+                ctx.font = '16px Inter';
+                ctx.fillText(message, canvas.width / 2, canvas.height / 2);
+                ctx.restore();
+            }
+
+            function drawChartsForTab(tabName, projectId) {
+                const project = projects.find(p => p.id === projectId);
+                const asOfDate = formatDate(new Date());
+                const chartCanvasIds = ['plannedSCurveCanvas', 'plannedGanttCanvas', 'plannedCombinedCanvas', 'actualSCurveCanvas', 'comparisonSCurveCanvas'];
+
+                if (!project || !project.startDate || !project.plannedCompletionDate || isNaN(new Date(project.startDate)) || isNaN(new Date(project.plannedCompletionDate))) {
+                    const errorMessage = "專案日期範圍無效，無法繪製圖表。";
+                    chartCanvasIds.forEach(id => { if(document.getElementById(id)) drawEmptyChartMessage(id, errorMessage) });
+                    return;
+                }
+                
+                if (!project.tasks || project.tasks.length === 0) {
+                    const emptyMessage = "沒有分項工程數據可供分析";
+                    chartCanvasIds.forEach(id => { if(document.getElementById(id)) drawEmptyChartMessage(id, emptyMessage) });
+                    return;
+                }
+
+                try {
+                    if (tabName === 'planned') drawPlannedCharts(project);
+                    else if (tabName === 'actual') drawActualCharts(project, asOfDate);
+                    else if (tabName === 'comparison') drawComparisonCharts(project, asOfDate);
+                } catch(e) {
+                    console.error("Chart drawing failed:", e);
+                    showMessage("繪製圖表時發生嚴重錯誤，請檢查主控台紀錄。", "danger");
+                }
+            }
+
+            // V9.7 新增: 白色背景外掛
+            const whiteBackgroundPlugin = {
+                id: 'whiteBackground',
+                beforeDraw: (chart) => {
+                    const { ctx } = chart;
+                    ctx.save();
+                    ctx.globalCompositeOperation = 'destination-over';
+                    ctx.fillStyle = 'white';
+                    ctx.fillRect(0, 0, chart.width, chart.height);
+                    ctx.restore();
+                }
+            };
+            
+            const todayLinePlugin = {
+                id: 'todayLine',
+                afterDatasetsDraw(chart) {
+                    const { ctx, chartArea: { top, bottom, left, right }, scales: { x } } = chart;
+                    if (x.type !== 'time' || !x.min || !x.max) return;
+                    const today = new Date().setHours(0,0,0,0);
+                    if (today < x.min || today > x.max) return;
+
+                    const xValue = x.getPixelForValue(today);
+                    if (xValue >= left && xValue <= right) {
+                        ctx.save();
+                        ctx.beginPath();
+                        ctx.moveTo(xValue, top);
+                        ctx.lineTo(xValue, bottom);
+                        ctx.lineWidth = 2;
+                        ctx.strokeStyle = 'rgba(255, 165, 0, 0.9)';
+                        ctx.setLineDash([6, 6]);
+                        ctx.stroke();
+                        ctx.fillStyle = 'rgba(255, 165, 0, 0.9)';
+                        ctx.font = '12px Inter';
+                        ctx.textAlign = 'center';
+                        ctx.fillText('今日', xValue, top - 10);
+                        ctx.restore();
+                    }
+                }
+            };
+            
+            Chart.register(whiteBackgroundPlugin, todayLinePlugin, ChartDataLabels);
+            Chart.defaults.plugins.datalabels.color = '#333';
+            
+            // V9.7 修正: 圖表預設選項，以適應白色背景
+            const chartDefaultOptions = (title, minDate, maxDate) => ({
+                responsive: true, maintainAspectRatio: false,
+                plugins: {
+                    legend: { labels: { color: '#374151', font: { size: 14 } } },
+                    title: { display: true, text: title, color: '#111827', font: { size: 18 } },
+                    tooltip: {
+                        mode: 'index', intersect: false,
+                        backgroundColor: 'rgba(0,0,0,0.8)', titleFont: { size: 16 }, bodyFont: { size: 14 },
+                        callbacks: {
+                            label: function(context) {
+                                let label = context.dataset.label || '';
+                                if (context.dataset.type === 'bar' || context.dataset.backgroundColor) { 
+                                    const raw = context.raw;
+                                    let start, end;
+                                    if (typeof raw === 'object' && raw.x) { [start, end] = raw.x; } 
+                                    else if (Array.isArray(context.raw)) { [start, end] = context.raw; }
+                                    if (start && end) {
+                                        const duration = getDurationDays(start, end);
+                                        return `${label}: ${formatDate(start)} ~ ${formatDate(end)} (${duration}天)`;
+                                    }
+                                }
+                                if(context.parsed.y !== null) { return `${label}: ${context.parsed.y.toFixed(2)}%`; }
+                                return label;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        type: 'time', time: { unit: 'day', tooltipFormat: 'yyyy-MM-dd' },
+                        grid: { color: '#d1d5db' }, ticks: { color: '#4b5563' },
+                        min: minDate, max: maxDate,
+                        title: { display: true, text: '日期', color: '#1f2937' }
+                    },
+                    y: {
+                        grid: { color: '#d1d5db' }, ticks: { color: '#4b5563' },
+                        title: { display: true, text: '分項工程', color: '#1f2937' },
+                        stacked: false
+                    }
+                }
+            });
+
+            function createOrUpdateChart(canvasId, config) {
+                const canvas = document.getElementById(canvasId);
+                if (!canvas) return;
+                const existingChart = Chart.getChart(canvas);
+                if (existingChart) {
+                    existingChart.destroy();
+                }
+                return new Chart(canvas.getContext('2d'), config);
+            }
+
+            function drawPlannedCharts(project) {
+                const dateLabels = [], plannedData = [];
+                for (let d = new Date(project.startDate); d <= new Date(project.plannedCompletionDate); d.setDate(d.getDate() + 1)) {
+                    const dateStr = formatDate(d);
+                    dateLabels.push(dateStr);
+                    plannedData.push(getOverallPlannedProgressByTasks(project, dateStr));
+                }
+
+                createOrUpdateChart('plannedSCurveCanvas', {
+                    type: 'line', data: { labels: dateLabels, datasets: [{ label: '預計累積進度', data: plannedData, borderColor: '#f59e0b', tension: 0.4, pointRadius: 0, borderWidth: 2 }] },
+                    options: { ...chartDefaultOptions('預定 S-Curve', project.startDate, project.plannedCompletionDate), layout: { padding: { right: 60 } }, scales: { ...chartDefaultOptions().scales, y: { min: 0, max: 100, title: {display: true, text: '累積進度 (%)', color: '#1f2937'}, ticks: { callback: v => v + '%' } } }, plugins: { ...chartDefaultOptions().plugins, datalabels: { align: 'top', anchor: 'end', color: '#a15c07', backgroundColor: 'rgba(245,158,11,0.1)', borderRadius: 4, font: { weight: 'bold' }, formatter: (v, ctx) => (ctx.dataIndex === ctx.dataset.data.length - 1 || Math.floor(v / 10) > Math.floor((ctx.dataset.data[ctx.dataIndex - 1] || 0) / 10)) ? v.toFixed(1) + '%' : null } } }
+                });
+
+                createOrUpdateChart('plannedGanttCanvas', {
+                    type: 'bar', data: { labels: project.tasks.map(t => t.taskName), datasets: [{ label: '預計工期', data: project.tasks.map(t => [t.plannedStartDate, t.plannedEndDate]), backgroundColor: '#a855f7' }] },
+                    options: { ...chartDefaultOptions('預定甘特圖', project.startDate, project.plannedCompletionDate), indexAxis: 'y', layout: { padding: { right: 60 } }, plugins: { ...chartDefaultOptions().plugins, datalabels: { align: 'end', anchor: 'end', color: '#fff', backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 4, padding: 2, font: { size: 10 }, formatter: (v) => v && v[1] ? formatDate(v[1]) : null } } }
+                });
+                
+                createOrUpdateChart('plannedCombinedCanvas', {
+                    type: 'bar',
+                    data: {
+                        labels: dateLabels,
+                        datasets: [ { type: 'line', label: '預計累積進度', data: plannedData, borderColor: '#f59e0b', tension: 0.4, pointRadius: 0, borderWidth: 3, yAxisID: 'ySCurve', datalabels: { display: false } } ]
+                    },
+                    options: {
+                        ...chartDefaultOptions('預定進度複合圖 (S-Curve + 甘特圖)', project.startDate, project.plannedCompletionDate),
+                        scales: { 
+                            x: { ...chartDefaultOptions().scales.x, stacked: true }, 
+                            yGantt: { type: 'category', labels: project.tasks.map(t => t.taskName), offset: true, position: 'left', stacked: true, grid: { drawOnChartArea: false }, ticks: { color: '#4b5563' }, title: { display: true, text: '分項工程', color: '#8b5cf6' } }, 
+                            ySCurve: { type: 'linear', position: 'right', min: 0, max: 100, grid: { color: '#e5e7eb' }, title: { display: true, text: '累積進度 (%)', color: '#d97706'}, ticks: { color: '#d97706', callback: v => v + '%' } } 
+                        },
+                        plugins: { ...chartDefaultOptions().plugins, tooltip: { ...chartDefaultOptions().plugins.tooltip, mode: 'index', intersect: false }, datalabels: { display: false } }
+                    },
+                    plugins: [{
+                        id: 'ganttBackground',
+                        beforeDatasetsDraw: (chart) => {
+                            const { ctx, scales: { x, yGantt } } = chart;
+                            ctx.save();
+                            const barHeight = yGantt.getPixelForTick(0) - yGantt.getPixelForTick(1);
+                            project.tasks.forEach((task, index) => {
+                                const y = yGantt.getPixelForTick(index);
+                                const startPixel = x.getPixelForValue(new Date(task.plannedStartDate));
+                                const endPixel = x.getPixelForValue(new Date(task.plannedEndDate));
+                                ctx.fillStyle = 'rgba(168, 85, 247, 0.3)';
+                                ctx.fillRect(startPixel, y - barHeight * 0.4, endPixel - startPixel, barHeight * 0.8);
+                            });
+                            ctx.restore();
+                        }
+                    }]
+                });
+            }
+
+            function drawActualCharts(project, asOfDate) {
+                const dateLabels = [], actualData = [];
+                for (let d = new Date(project.startDate); d <= new Date(project.plannedCompletionDate); d.setDate(d.getDate() + 1)) {
+                    const dateStr = formatDate(d); dateLabels.push(dateStr);
+                    let actualOverall = project.tasks.length > 0 ? project.tasks.reduce((sum, task) => {
+                        const totalCost = project.tasks.reduce((s, t) => s + (t.taskCost || 0), 0);
+                        if (totalCost === 0) return sum;
+                        const weight = (task.taskCost || 0) / totalCost;
+                        return sum + (getTaskProgressAsOf(task, dateStr) / 100) * weight;
+                    }, 0) * 100 : 0;
+                    actualData.push(actualOverall);
+                }
+                createOrUpdateChart('actualSCurveCanvas', {
+                    type: 'line', data: { labels: dateLabels, datasets: [{ label: '實際累積進度', data: actualData, borderColor: '#0891b2', backgroundColor: 'rgba(6,182,212,0.1)', fill:true, tension: 0.4, pointRadius: 0, borderWidth: 3 }] },
+                    options: { ...chartDefaultOptions('實際 S-Curve', project.startDate, project.plannedCompletionDate), layout: { padding: { right: 60 } }, scales: { ...chartDefaultOptions().scales, y: { min: 0, max: 100, title: {display: true, text: '累積進度 (%)', color: '#1f2937'}, ticks: { callback: v => v + '%' } } }, plugins: { ...chartDefaultOptions().plugins, datalabels: { align: 'top', anchor: 'end', color: '#0e7490', backgroundColor: 'rgba(8,145,178,0.1)', borderRadius: 4, font: { weight: 'bold' }, formatter: (v, ctx) => (ctx.dataIndex === ctx.dataset.data.length - 1 || Math.floor(v / 10) > Math.floor((ctx.dataset.data[ctx.dataIndex - 1] || 0) / 10)) ? v.toFixed(1) + '%' : null } } }
+                });
+            }
+
+            function drawComparisonCharts(project, asOfDate) {
+                const dateLabels = [], plannedData = [], actualData = [];
+                for (let d = new Date(project.startDate); d <= new Date(project.plannedCompletionDate); d.setDate(d.getDate() + 1)) {
+                    const dateStr = formatDate(d); dateLabels.push(dateStr); plannedData.push(getOverallPlannedProgressByTasks(project, dateStr));
+                    let actualOverall = project.tasks.length > 0 ? project.tasks.reduce((sum, task) => {
+                        const totalCost = project.tasks.reduce((s, t) => s + (t.taskCost || 0), 0);
+                        if (totalCost === 0) return sum;
+                        const weight = (task.taskCost || 0) / totalCost;
+                        return sum + (getTaskProgressAsOf(task, dateStr) / 100) * weight;
+                    }, 0) * 100 : 0;
+                    actualData.push(actualOverall);
+                }
+                createOrUpdateChart('comparisonSCurveCanvas', {
+                    type: 'line', data: { labels: dateLabels, datasets: [
+                            { label: '預計累積進度', data: plannedData, borderColor: '#f59e0b', borderWidth: 2, fill: false, tension: 0.4, pointRadius: 0, datalabels: {color: '#a15c07'} },
+                            { label: '實際累積進度', data: actualData, borderColor: '#0891b2', backgroundColor: 'rgba(6,182,212,0.1)', borderWidth: 3, fill: true, tension: 0.4, pointRadius: 0, datalabels: {color: '#0e7490'} }
+                        ]
+                    },
+                    options: { ...chartDefaultOptions('預計 vs. 實際 S-Curve 分析', project.startDate, project.plannedCompletionDate), layout: { padding: { right: 60 } }, scales: { ...chartDefaultOptions().scales, y: { min: 0, max: 100, title: {display: true, text: '累積進度 (%)', color: '#1f2937'}, ticks: { callback: v => v + '%' } } }, plugins: { ...chartDefaultOptions().plugins, datalabels: { align: 'top', anchor: 'end', backgroundColor: (ctx) => ctx.datasetIndex === 0 ? 'rgba(245,158,11,0.1)' : 'rgba(8,145,178,0.1)', borderRadius: 4, font: { weight: 'bold' }, formatter: (v, ctx) => (ctx.dataIndex === ctx.dataset.data.length - 1 || Math.floor(v / 10) > Math.floor((ctx.dataset.data[ctx.dataIndex - 1] || 0) / 10)) ? v.toFixed(1) + '%' : null } } }
+                });
+            }
+
+            function downloadChartsAsPNG(button) {
+                const projectId = button.dataset.projectId;
+                const tabName = button.dataset.tab;
+                const project = projects.find(p => p.id === projectId);
+                if (!project) return;
+                
+                let canvasesToDownload = [];
+                if (tabName === 'planned') {
+                    canvasesToDownload = ['plannedCombinedCanvas', 'plannedSCurveCanvas', 'plannedGanttCanvas'];
+                } else if (tabName === 'actual') {
+                     canvasesToDownload = ['actualSCurveCanvas'];
+                } else if (tabName === 'comparison') {
+                    canvasesToDownload = ['comparisonSCurveCanvas'];
+                }
+                
+                const canvasElements = canvasesToDownload.map(id => document.getElementById(id)).filter(Boolean);
+                if (canvasElements.length === 0) return;
+
+                const padding = 100;
+                const titleHeight = 60;
+                
+                const totalWidth = Math.max(...canvasElements.map(c => c.width)) + padding * 2;
+                const totalHeight = canvasElements.reduce((sum, canvas) => sum + canvas.height, 0) + (padding * (canvasElements.length + 1)) + titleHeight;
+
+                const combinedCanvas = document.createElement('canvas');
+                combinedCanvas.width = totalWidth; combinedCanvas.height = totalHeight;
+                const ctx = combinedCanvas.getContext('2d');
+                
+                ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, combinedCanvas.width, combinedCanvas.height);
+                ctx.font = 'bold 28px Inter'; ctx.fillStyle = '#111827'; ctx.textAlign = 'center';
+                ctx.fillText(`NOVERA 進度報告 - ${project.name}`, combinedCanvas.width / 2, padding);
+
+                let currentY = padding + titleHeight;
+                canvasElements.forEach(canvas => {
+                    ctx.drawImage(canvas, padding, currentY);
+                    currentY += canvas.height + padding;
+                });
+                
+                const a = document.createElement('a'); a.href = combinedCanvas.toDataURL('image/png');
+                a.download = `${project.name}_${tabName}_報告_${formatDate(new Date())}.png`; a.click();
+                showMessage('✅ 圖表報告已下載為 PNG 檔案。', 'success');
+            }
+            
+            function downloadSingleChartAsPNG(canvasId, projectId) {
+                const project = projects.find(p => p.id === projectId);
+                const sourceCanvas = document.getElementById(canvasId);
+                if (!project || !sourceCanvas) return;
+
+                const landscapeCanvas = document.createElement('canvas');
+                landscapeCanvas.width = 1920;
+                landscapeCanvas.height = 1080;
+                const ctx = landscapeCanvas.getContext('2d');
+                
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, 1920, 1080);
+                
+                const chart = Chart.getChart(sourceCanvas);
+                const title = chart.options.plugins.title.text;
+                
+                ctx.font = 'bold 28px Inter'; ctx.fillStyle = '#111827'; ctx.textAlign = 'center';
+                ctx.fillText(`${project.name} - ${title}`, 1920 / 2, 80);
+
+                const padding = 100;
+                const targetWidth = 1920 - (padding * 2);
+                const targetHeight = 1080 - 120 - padding;
+                const ratio = Math.min(targetWidth / sourceCanvas.width, targetHeight / sourceCanvas.height);
+                const newWidth = sourceCanvas.width * ratio;
+                const newHeight = sourceCanvas.height * ratio;
+                const x = (1920 - newWidth) / 2;
+                const y = 120 + (targetHeight - newHeight) / 2;
+
+                ctx.drawImage(sourceCanvas, x, y, newWidth, newHeight);
+
+                const a = document.createElement('a');
+                a.href = landscapeCanvas.toDataURL('image/png');
+                a.download = `${project.name}_${title.replace(/\s+/g, '_')}_${formatDate(new Date())}.png`;
+                a.click();
+                showMessage(`✅ 圖表「${title}」已下載為高解析度 PNG 檔案。`, 'success');
+            }
+            
+            async function exportProjectToExcel(button) {
+                const projectId = button.dataset.projectId;
+                const project = projects.find(p => p.id === projectId);
+                if (!project) return;
+                showMessage('⏳ 正在生成專業 Excel 報告，請稍候...', 'info');
+
+                try {
+                    const workbook = await XlsxPopulate.fromBlankAsync();
+                    
+                    const dataSheet = workbook.sheet("Sheet1").name("進度數據");
+                    const headers = ["分項工程", "金額", "預計開始", "預計完成", "工期(天)", "今日預定進度(%)", "今日實際進度(%)"];
+                    headers.forEach((header, i) => dataSheet.cell(1, i + 1).value(header).style({ bold: true, fill: "00ffff" }));
+                    
+                    const today = formatDate(new Date());
+                    project.tasks.forEach((task, i) => {
+                        const row = i + 2;
+                        dataSheet.cell(row, 1).value(task.taskName);
+                        dataSheet.cell(row, 2).value(task.taskCost).style("numberFormat", "#,##0");
+                        dataSheet.cell(row, 3).value(task.plannedStartDate);
+                        dataSheet.cell(row, 4).value(task.plannedEndDate);
+                        dataSheet.cell(row, 5).value(task.duration);
+                        dataSheet.cell(row, 6).value(getTaskPlannedProgress(task, today));
+                        dataSheet.cell(row, 7).value(getTaskProgressAsOf(task, today));
+                    });
+                    dataSheet.column("A").width(40);
+                    ['B', 'C', 'D', 'E', 'F', 'G'].forEach(col => dataSheet.column(col).width(18));
+
+                    const chartSheet = workbook.addSheet("預定進度圖表");
+                    const canvasIds = ['plannedCombinedCanvas', 'plannedSCurveCanvas', 'plannedGanttCanvas'];
+                    
+                    drawPlannedCharts(project);
+                    await new Promise(resolve => setTimeout(resolve, 500)); 
+
+                    let currentRow = 1;
+                    for(const canvasId of canvasIds) {
+                        const canvas = document.getElementById(canvasId);
+                        if(canvas) {
+                            const chart = Chart.getChart(canvas);
+                            if(chart) {
+                                const dataUrl = canvas.toDataURL('image/png');
+                                const base64Data = dataUrl.substring(dataUrl.indexOf(',') + 1);
+                                // V9.7 修正: 使用 xlsx-populate 文件記載的 sheet.addImage() 方法
+                                chartSheet.addImage(base64Data, {
+                                    anchor: `A${currentRow}`,
+                                    extension: 'png'
+                                });
+                                currentRow += 25; 
+                            }
+                        }
+                    }
+                    chartSheet.column("A").width(120);
+
+                    const blob = await workbook.outputAsync();
+                    const a = document.createElement('a');
+                    a.href = URL.createObjectURL(blob);
+                    a.download = `NOVERA_${project.name}_預定進度報告_${formatDate(new Date())}.xlsx`;
+                    a.click();
+                    URL.revokeObjectURL(a.href);
+                    showMessage('✅ 專業 Excel 報告已成功匯出。', 'success');
+
+                } catch (err) {
+                    console.error("Excel export failed: ", err);
+                    showMessage('❌ 匯出 Excel 報告失敗，請檢查主控台紀錄。', 'danger');
+                }
+            }
+            
+            function showMessage(text, type = 'success') {
+                const box = document.getElementById('message-box');
+                const colors = {
+                    success: 'bg-green-500 border-green-700',
+                    danger: 'bg-red-500 border-red-700',
+                    warning: 'bg-yellow-500 border-yellow-700',
+                    info: 'bg-blue-500 border-blue-700'
+                };
+                const alertDiv = document.createElement('div');
+                alertDiv.className = `p-4 mb-4 text-white rounded-lg shadow-lg border-l-4 ${colors[type]} transition-all duration-300 transform translate-x-full opacity-0`;
+                alertDiv.textContent = text;
+                box.appendChild(alertDiv);
+
+                setTimeout(() => {
+                    alertDiv.classList.remove('translate-x-full', 'opacity-0');
+                    alertDiv.classList.add('translate-x-0', 'opacity-100');
+                }, 10);
+                
+                setTimeout(() => {
+                    alertDiv.classList.add('opacity-0');
+                    setTimeout(() => {
+                        if (alertDiv.parentNode) {
+                            alertDiv.remove();
+                        }
+                    }, 350);
+                }, 3000);
+            }
+
+            let confirmCallback = null;
+            function showConfirmModal(message, onConfirm) {
+                document.getElementById('confirm-modal-message').textContent = message;
+                confirmCallback = onConfirm;
+                document.getElementById('confirm-modal').classList.remove('hidden');
+            }
+            
+            function hideConfirmModal() {
+                document.getElementById('confirm-modal').classList.add('hidden');
+                confirmCallback = null;
+            }
+
+            document.addEventListener('DOMContentLoaded', () => {
+                const eventHandler = (event) => {
+                    const button = event.target.closest('button[data-action]');
+                    const header = event.target.closest('div[data-action="toggle-collapse"]');
+                    try {
+                        if (button) {
+                            event.stopPropagation();
+                            const { action, projectId, taskId, canvasId } = button.dataset; 
+                            switch(action) {
+                                case 'edit-project': showEditModal(projectId); break;
+                                case 'delete-project': deleteProject(projectId); break;
+                                case 'edit-task': showEditTaskModal(projectId, taskId); break;
+                                case 'delete-task': deleteTask(projectId, taskId); break;
+                                case 'show-chart-modal': showChartModal(projectId); break;
+                                case 'download-single-chart': downloadSingleChartAsPNG(canvasId, projectId); break; 
+                            }
+                        } else if (header) {
+                            const { projectId } = header.dataset;
+                            toggleCollapse(projectId);
+                        }
+                    } catch (e) {
+                        console.error("操作失敗:", e);
+                        showMessage("發生未知錯誤，請檢查主控台紀錄。", "danger");
+                    }
+                };
+                
+                document.getElementById('project-list-container').addEventListener('click', eventHandler);
+                document.getElementById('chart-modal').addEventListener('click', eventHandler);
+
+                document.getElementById('confirm-modal-confirm').addEventListener('click', () => {
+                    if (typeof confirmCallback === 'function') confirmCallback();
+                    hideConfirmModal();
+                });
+                document.getElementById('confirm-modal-cancel').addEventListener('click', hideConfirmModal);
+                
+                document.getElementById('management-center').classList.remove('hidden');
+                document.getElementById('project-creation-form').classList.add('hidden');
+                renderProjects(); 
+            });
+        </script>
+        
+        <div class="mb-8 p-6 rounded-xl bg-slate-800/50 border border-primary-color/50 shadow-inner">
+             <div id="management-center" class="hidden">
+                 <h3 class="text-xl font-bold text-primary-color mb-4 border-b-2 border-accent-color/50 pb-2 uppercase">操作中心</h3>
+                 <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                     <div class="rounded-lg bg-slate-900/50 border border-primary-color/30 flex items-center justify-center p-2">
+                        <input type="file" id="jsonFileInput" accept=".json" class="hidden" onchange="importJSON()">
+                        <button onclick="document.getElementById('jsonFileInput').click()" class="neon-btn-accent h-full px-6 py-3 rounded-lg font-bold w-full flex items-center justify-center gap-2">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zM6.293 6.707a1 1 0 010-1.414l3-3a1 1 0 011.414 0l3 3a1 1 0 01-1.414 1.414L11 5.414V13a1 1 0 11-2 0V5.414L7.707 6.707a1 1 0 01-1.414 0z" clip-rule="evenodd" /></svg>
+                            JSON 數據匯入
+                        </button>
+                    </div>
+                    <div class="rounded-lg bg-slate-900/50 border border-primary-color/30 flex items-center justify-center p-2">
+                         <button onclick="exportJSON()" class="neon-btn-accent h-full px-6 py-3 rounded-lg font-bold w-full flex items-center justify-center gap-2">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd" /></svg>
+                             JSON 匯出 (備份)
+                        </button>
+                    </div>
+                     <div class="rounded-lg bg-slate-900/50 border border-primary-color/30 flex items-center justify-center p-2">
+                         <button onclick="toggleCreationForm()" class="w-full h-full py-3 text-lg font-bold rounded-lg neon-btn-primary flex items-center justify-center gap-2">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clip-rule="evenodd" /></svg>
+                             建立新工程專案
+                        </button>
+                    </div>
+                 </div>
+             </div>
+
+            <div id="project-creation-form" class="hidden">
+                <h3 class="text-xl font-bold mb-4 text-primary-color border-b-2 border-accent-color/50 pb-2 uppercase">I. 建立新工程專案</h3>
+                <div class="grid grid-cols-1 lg:grid-cols-6 gap-6 items-stretch pt-4">
+                    <div class="lg:col-span-2 p-4 rounded-lg bg-slate-900 border border-accent-color/30"><label class="block text-sm font-medium text-primary-color mb-1">工程案件名稱:</label><input type="text" id="newProjectName" class="w-full p-2 input-field rounded-lg mb-4"><label class="block text-sm font-medium text-primary-color mb-1">契約總金額 (NT$):</label><input type="number" id="newContractSum" min="1" class="w-full p-2 input-field rounded-lg"></div>
+                    <div class="lg:col-span-2 p-4 rounded-lg bg-slate-900 border border-primary-color/30 grid grid-cols-2 gap-4">
+                        <div><label class="block text-sm font-medium text-accent-color mb-1">甲方 (業主):</label><input type="text" id="newClient" class="w-full p-2 input-field rounded-lg"></div>
+                        <div><label class="block text-sm font-medium text-accent-color mb-1">設計單位:</label><input type="text" id="newDesigner" class="w-full p-2 input-field rounded-lg"></div>
+                        <div><label class="block text-sm font-medium text-accent-color mb-1">監造單位:</label><input type="text" id="newSupervisor" class="w-full p-2 input-field rounded-lg"></div>
+                        <div><label class="block text-sm font-medium text-accent-color mb-1">施工單位:</label><input type="text" id="newConstructionUnit" class="w-full p-2 input-field rounded-lg"></div>
+                    </div>
+                    <div class="lg:col-span-2 p-4 rounded-lg bg-slate-900 border border-primary-color/30"><label class="block text-sm font-medium text-primary-color mb-1">開工日期:</label><input type="date" id="newStartDate" onchange="updateProjectDates('start', 'new')" class="w-full p-2 input-field rounded-lg mb-4"><div class="grid grid-cols-2 gap-4"><div><label class="block text-sm font-medium text-primary-color mb-1">約定工期 (天):</label><input type="number" id="newContractDuration" oninput="updateProjectDates('duration', 'new')" class="w-full p-2 input-field rounded-lg"></div><div><label class="block text-sm font-medium text-primary-color mb-1">預定完工日:</label><input type="date" id="newPlannedCompletionDate" onchange="updateProjectDates('completionDate', 'new')" class="w-full p-2 input-field rounded-lg"></div></div></div>
+                </div>
+                 <div class="mt-6 flex justify-between items-center gap-4">
+                     <button onclick="toggleCreationForm()" class="text-gray-400 hover:text-white">取消</button>
+                     <button onclick="createProject()" class="w-1/3 py-4 text-lg font-extrabold rounded-lg neon-btn-primary">建立專案</button>
+                 </div>
+            </div>
+        </div>
+        
+        <div id="message-box" class="fixed top-5 right-5 z-[100] w-full max-w-sm"></div>
+        <div id="project-list-container"></div>
+    </div>
+    
+    <!-- Modals -->
+    <div id="chart-modal" class="modal-base fixed inset-0 hidden items-center justify-center p-4 bg-black/80 backdrop-blur-sm z-40" onclick="if(event.target.id === 'chart-modal') hideChartModal()">
+        <div class="modal-content w-full max-w-7xl rounded-lg p-6 md:p-8 relative z-50 max-h-[95vh] flex flex-col">
+            <button onclick="hideChartModal()" class="absolute top-3 right-4 text-accent-color hover:text-primary-color text-4xl font-bold transition">&times;</button>
+            <h3 class="text-2xl font-bold text-primary-color uppercase">[進度分析儀表板] - <span id="modal-project-title" class="text-accent-color"></span></h3>
+            <div class="border-b border-primary-color/30 mb-4"><nav class="-mb-px flex space-x-6"><button id="tab-btn-planned" data-tab="planned" onclick="switchChartTab(this)" class="tab-button py-3 px-4 font-medium text-lg">預定進度圖表</button><button id="tab-btn-actual" data-tab="actual" onclick="switchChartTab(this)" class="tab-button py-3 px-4 font-medium text-lg">實際進度圖表</button><button id="tab-btn-comparison" data-tab="comparison" onclick="switchChartTab(this)" class="tab-button py-3 px-4 font-medium text-lg active">比較分析圖表</button></nav></div>
+            
+            <div id="tab-content-planned" class="hidden flex-grow min-h-0 overflow-y-auto">
+                <div class="grid grid-cols-1 gap-6 h-full">
+                    <div class="chart-box rounded-xl flex flex-col">
+                        <button data-action="download-single-chart" data-canvas-id="plannedCombinedCanvas" class="chart-download-btn" title="下載此圖表">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 pointer-events-none" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd" /></svg>
+                        </button>
+                        <div class="relative flex-grow min-h-[400px]"><canvas id="plannedCombinedCanvas"></canvas></div>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                         <div class="chart-box rounded-xl flex flex-col">
+                            <button data-action="download-single-chart" data-canvas-id="plannedSCurveCanvas" class="chart-download-btn" title="下載此圖表">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 pointer-events-none" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd" /></svg>
+                            </button>
+                            <div class="relative flex-grow min-h-[400px]"><canvas id="plannedSCurveCanvas"></canvas></div>
+                         </div>
+                         <div class="chart-box rounded-xl flex flex-col">
+                            <button data-action="download-single-chart" data-canvas-id="plannedGanttCanvas" class="chart-download-btn" title="下載此圖表">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 pointer-events-none" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd" /></svg>
+                            </button>
+                            <div class="relative flex-grow min-h-[400px]"><canvas id="plannedGanttCanvas"></canvas></div>
+                         </div>
+                    </div>
+                </div>
+                <div class="text-center mt-6">
+                    <div class="flex justify-end space-x-3">
+                        <button data-tab="planned" onclick="exportProjectToExcel(this)" class="export-btn py-2 px-4 font-semibold rounded-lg neon-btn-accent">匯出預定進度報告 (Excel)</button>
+                        <button data-tab="planned" onclick="downloadChartsAsPNG(this)" class="export-btn py-2 px-4 font-semibold rounded-lg neon-btn-primary">下載彙總報告 (PNG)</button>
+                    </div>
+                    <p class="text-xs text-gray-500 mt-2"><strong>提示：</strong>可點擊各圖表右上角 <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3 inline" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd" /></svg> 按鈕單獨下載高解析度橫屏圖檔。</p>
+                </div>
+            </div>
+
+            <div id="tab-content-actual" class="hidden flex-grow min-h-0 overflow-y-auto">
+                <div class="grid grid-cols-1 gap-6 h-full">
+                    <div class="chart-box rounded-xl flex flex-col">
+                        <button data-action="download-single-chart" data-canvas-id="actualSCurveCanvas" class="chart-download-btn" title="下載此圖表">
+                             <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 pointer-events-none" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd" /></svg>
+                        </button>
+                        <div class="relative flex-grow min-h-[400px]"><canvas id="actualSCurveCanvas"></canvas></div>
+                    </div>
+                </div>
+                <div class="text-center mt-6">
+                    <div class="flex justify-end space-x-3">
+                        <button data-tab="actual" onclick="downloadChartsAsPNG(this)" class="export-btn py-2 px-4 font-semibold rounded-lg neon-btn-primary">下載彙總報告 (PNG)</button>
+                    </div>
+                    <p class="text-xs text-gray-500 mt-2"><strong>提示：</strong>實際進度報告僅提供 PNG 格式下載。</p>
+                </div>
+            </div>
+            <div id="tab-content-comparison" class="hidden flex-grow min-h-0 overflow-y-auto">
+                <div class="grid grid-cols-1 gap-6 h-full">
+                     <div class="chart-box rounded-xl flex flex-col">
+                        <button data-action="download-single-chart" data-canvas-id="comparisonSCurveCanvas" class="chart-download-btn" title="下載此圖表">
+                             <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 pointer-events-none" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd" /></svg>
+                        </button>
+                        <div class="relative flex-grow min-h-[400px]"><canvas id="comparisonSCurveCanvas"></canvas></div>
+                    </div>
+                </div>
+                <div class="text-center mt-6">
+                    <div class="flex justify-end space-x-3">
+                        <button data-tab="comparison" onclick="downloadChartsAsPNG(this)" class="export-btn py-2 px-4 font-semibold rounded-lg neon-btn-primary">下載彙總報告 (PNG)</button>
+                    </div>
+                     <p class="text-xs text-gray-500 mt-2"><strong>提示：</strong>比較分析報告僅提供 PNG 格式下載。</p>
+                </div>
+            </div>
+
+            <div class="flex justify-end mt-6 border-t border-primary-color/30 pt-4"><button onclick="hideChartModal()" class="py-2 px-4 bg-gray-600 text-white font-semibold rounded-lg hover:bg-gray-700">關閉</button></div>
+        </div>
+    </div>
+
+    <div id="edit-project-modal" class="modal-base fixed inset-0 hidden items-center justify-center p-4 bg-black/80 backdrop-blur-sm z-50" onclick="if(event.target.id === 'edit-project-modal') hideEditModal()">
+        <div class="modal-content w-full max-w-4xl rounded-lg p-6 md:p-8 relative z-50 max-h-[95vh] flex flex-col">
+             <button onclick="hideEditModal()" class="absolute top-3 right-4 text-accent-color hover:text-primary-color text-4xl font-bold transition">&times;</button>
+             <h3 class="text-xl font-bold mb-4 text-primary-color border-b-2 border-accent-color/50 pb-2 uppercase">修改工程案件資訊</h3>
+             <input type="hidden" id="editProjectId">
+             <div class="grid grid-cols-1 lg:grid-cols-6 gap-6 items-stretch pt-4">
+                 <div class="lg:col-span-2 p-4 rounded-lg bg-slate-900 border border-accent-color/30"><label class="block text-sm font-medium text-primary-color mb-1">工程案件名稱:</label><input type="text" id="editProjectName" class="w-full p-2 input-field rounded-lg mb-4"><label class="block text-sm font-medium text-primary-color mb-1">契約總金額 (NT$):</label><input type="number" id="editContractSum" min="1" class="w-full p-2 input-field rounded-lg"></div>
+                 <div class="lg:col-span-2 p-4 rounded-lg bg-slate-900 border border-primary-color/30 grid grid-cols-2 gap-4">
+                    <div><label class="block text-sm font-medium text-accent-color mb-1">甲方 (業主):</label><input type="text" id="editClient" class="w-full p-2 input-field rounded-lg"></div>
+                    <div><label class="block text-sm font-medium text-accent-color mb-1">設計單位:</label><input type="text" id="editDesigner" class="w-full p-2 input-field rounded-lg"></div>
+                    <div><label class="block text-sm font-medium text-accent-color mb-1">監造單位:</label><input type="text" id="editSupervisor" class="w-full p-2 input-field rounded-lg"></div>
+                    <div><label class="block text-sm font-medium text-accent-color mb-1">施工單位:</label><input type="text" id="editConstructionUnit" class="w-full p-2 input-field rounded-lg"></div>
+                 </div>
+                 <div class="lg:col-span-2 p-4 rounded-lg bg-slate-900 border border-primary-color/30"><label class="block text-sm font-medium text-primary-color mb-1">開工日期:</label><input type="date" id="editStartDate" onchange="updateProjectDates('start', 'edit')" class="w-full p-2 input-field rounded-lg mb-4"><div class="grid grid-cols-2 gap-4"><div><label class="block text-sm font-medium text-primary-color mb-1">約定工期 (天):</label><input type="number" id="editContractDuration" oninput="updateProjectDates('duration', 'edit')" class="w-full p-2 input-field rounded-lg"></div><div><label class="block text-sm font-medium text-primary-color mb-1">預定完工日:</label><input type="date" id="editPlannedCompletionDate" onchange="updateProjectDates('completionDate', 'edit')" class="w-full p-2 input-field rounded-lg"></div></div></div>
+             </div>
+              <div class="mt-6 flex justify-end items-center gap-4">
+                  <button onclick="hideEditModal()" class="text-gray-400 hover:text-white">取消</button>
+                  <button onclick="updateProject()" class="w-1/3 py-3 text-lg font-bold rounded-lg neon-btn-primary">儲存變更</button>
+              </div>
+        </div>
+    </div>
+    
+    <div id="edit-task-modal" class="modal-base fixed inset-0 hidden items-center justify-center p-4 bg-black/80 backdrop-blur-sm z-50" onclick="if(event.target.id === 'edit-task-modal') hideEditTaskModal()">
+        <div class="modal-content w-full max-w-lg rounded-lg p-6 md:p-8 relative z-50">
+            <button onclick="hideEditTaskModal()" class="absolute top-3 right-4 text-accent-color hover:text-primary-color text-4xl font-bold transition">&times;</button>
+            <h3 class="text-xl font-bold mb-4 text-primary-color border-b-2 border-accent-color/50 pb-2 uppercase">修改分項工程</h3>
+            <input type="hidden" id="editTaskProjectId">
+            <input type="hidden" id="editTaskId">
+            <div class="space-y-4">
+                <div><label class="block text-sm font-medium text-accent-color mb-1">分項工程名稱:</label><input type="text" id="editTaskName" class="w-full p-2 input-field rounded-lg"></div>
+                <div><label class="block text-sm font-medium text-accent-color mb-1">金額:</label><input type="number" id="editTaskCost" class="w-full p-2 input-field rounded-lg"></div>
+                <div><label class="block text-sm font-medium text-accent-color mb-1">預計開始日期:</label><input type="date" id="editTaskStartDate" class="w-full p-2 input-field rounded-lg"></div>
+                <div><label class="block text-sm font-medium text-accent-color mb-1">預計完成日期:</label><input type="date" id="editTaskEndDate" class="w-full p-2 input-field rounded-lg"></div>
+            </div>
+            <div class="mt-6 flex justify-end items-center gap-4">
+                <button onclick="hideEditTaskModal()" class="text-gray-400 hover:text-white">取消</button>
+                <button onclick="updateTask()" class="py-3 px-6 text-lg font-bold rounded-lg neon-btn-primary">儲存變更</button>
+            </div>
+        </div>
+    </div>
+    
+    <div id="confirm-modal" class="modal-base fixed inset-0 hidden items-center justify-center p-4 bg-black/80 backdrop-blur-sm z-50">
+        <div class="modal-content w-full max-w-md rounded-lg p-6 md:p-8 relative z-50 text-center">
+            <h3 class="text-xl font-bold mb-4 text-warning-color">需要您的確認</h3>
+            <p id="confirm-modal-message" class="mb-6 text-gray-300">您確定要執行此操作嗎？</p>
+            <div class="flex justify-center items-center gap-4">
+                <button id="confirm-modal-cancel" class="py-2 px-6 bg-gray-600 text-white font-semibold rounded-lg hover:bg-gray-700 w-1/2">取消</button>
+                <button id="confirm-modal-confirm" class="py-2 px-6 bg-danger-color text-white font-bold rounded-lg hover:bg-red-500 w-1/2">確定</button>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
